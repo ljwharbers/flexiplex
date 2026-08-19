@@ -137,6 +137,13 @@ usage: flexiplex [options] [reads_input]
      -l true/false   Replace read ID with barcodes+UMI (default: true)
      -r true/false   Remove search strings including flanking sequence and split read
                      if multiple barcodes found (default: true).
+     -a true/false   Output all reads, including those without a barcode match
+                     (default: false). The read comment gains the uncorrected
+                     barcode and UMI as observed in the read:
+                       CB:Z:<barcode>	CR:Z:<raw barcode>	UB:Z:<umi>	UR:Z:<raw umi>
+                     CB and UB are '-' when no known barcode matched, as is CR
+                     when no flanking sequence was found. Reads are not listed in
+                     the reads_barcodes.txt table unless a barcode was assigned.
      -s true/false   Sort reads into separate files by barcode (default: false)
      -c true/false   Add a _C suffix to the read identifier of any chimeric reads
                      (default: false). For instance if,
@@ -380,6 +387,31 @@ Schematic of default behaviour if multiple barcodes are identified in a read
   - Any read with matching flank and barcode sequence will be reported with read ID appended with _<+/-> as above.
   - Read is reported only once even if multiple flank/barcode sequences found
   - If a flank/barcode is only found in the reverse direction, the read will be reverse complimented.
+
+## Keeping reads without a barcode match
+
+By default a read is only reported if its barcode could be assigned to one of the barcodes given with -k. Analyses that need the reads from empty droplets as well as from called cells - ambient RNA estimation with tools such as CellBender or SoupX, for instance - need the discarded reads too. With `-a true` every read is reported, and the read comment carries both the corrected and the uncorrected barcode:
+
+```
+@<barcode>_<UMI>#<original ID>_<+/-><N>of<M>	CB:Z:<barcode>	CR:Z:<raw barcode>	UB:Z:<UMI>	UR:Z:<raw UMI>
+```
+
+  - `CB`/`UB` are the assigned barcode and its UMI, exactly as in the read ID. `CB` is `-` when the read could not be assigned.
+  - `CR`/`UR` are the barcode and UMI as they appear in the read, at the position the search pattern implies. They are reported whether or not the barcode was assigned, so an unassigned read still carries its observed barcode.
+  - `CR` equals `CB` when the barcode matched the known list exactly at the expected position. It differs whenever the barcode was recovered by the error-tolerant search, either because the barcode itself carried an error or because an indel in the flanking sequence shifted the barcode's start position.
+  - `CR` and `UR` are `-` for a read in which no flanking sequence was found at all, since without a flank there is no position at which to read a barcode. Such reads are reported whole, with nothing trimmed.
+
+Each read is reported once, as it is without `-a`: a read is not duplicated onto both strands, and a read that is unassigned on both strands yields a single record. Reads without an assigned barcode are not added to the reads_barcodes.txt table, and do not count towards the number of reads with a barcode reported at the end of the run.
+
+An example, from a run against a list of called-cell barcodes:
+
+```
+@TATACCTTCAAGTTGC_GTTCAATCCTGA#read1_+1of1	CB:Z:TATACCTTCAAGTTGC	CR:Z:TATACCTTCAAGTTGC	UB:Z:GTTCAATCCTGA	UR:Z:GTTCAATCCTGA
+@-_ACCTGTCAGTTA#read2_+1of1	CB:Z:-	CR:Z:GCTTAGGCATCAGCTA	UB:Z:ACCTGTCAGTTA	UR:Z:ACCTGTCAGTTA
+@-_-#read3_+1of1	CB:Z:-	CR:Z:-	UB:Z:-	UR:Z:-
+```
+
+read1 was assigned; read2 has a barcode which is not in the list; read3 has no recognisable flanking sequence.
 
   
 ## Table of barcodes found for each read
